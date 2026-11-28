@@ -1,0 +1,111 @@
+# TM4C123G 简易数字示波器（0 ~ 3.3V 版）
+
+基于 **TI EK-TM4C123GXL LaunchPad（TM4C123GH6PM @ 80 MHz）** + **1.8 寸 ST7735 TFT LCD（160×128 横屏）** 的课程设计固件框架，引脚与界面布局直接对齐外壳面板设计（BNC 输入 + 1.8" 屏幕 + EC11 旋钮 + 4 按键 + 状态绿灯 + 侧面 UART/GPIO 扩展）。
+
+---
+
+## 1. 目录结构
+
+```text
+TM4C123G_MiniScope/
+├── README.md                  # 项目文档、接线总表与 Keil 配置指南
+├── inc/
+│   ├── board_config.h         # 统一引脚定义与系统参数
+│   ├── scope_adc.h            # Timer0A + ADC0(SS3) + uDMA 采集接口
+│   ├── scope_dsp.h            # 峰峰值/有效值/测频/软件触发/AUTO 算法接口
+│   ├── st7735.h               # 1.8寸 ST7735 SPI 驱动接口
+│   ├── scope_ui.h             # 示波器 UI 与零闪烁列缓冲刷新接口
+│   ├── scope_input.h          # 4 按键 + EC11 编码器 + 状态 LED 接口
+│   └── scope_calib_pwm.h      # 1kHz 自检校准方波 + UART0 调试输出接口
+└── src/
+    ├── main.c                 # 80MHz 系统初始化与示波器主循环状态机
+    ├── scope_adc.c            # 硬件定时触发 DMA 采样（最高 400 kSPS）
+    ├── scope_dsp.c            # 带滞回触发对齐、多周期中值测频、AUTO 自动量程
+    ├── st7735.c               # 16MHz SSI0 驱动 + 内置 5x7 ASCII 字库
+    ├── scope_ui.c             # 顶栏/底栏 + 192字节单列零闪烁波形绘制
+    ├── scope_input.c          # 20ms 按键消抖 + EC11 四倍频正交解码
+    └── scope_calib_pwm.c      # PB4(M0PWM2) 1kHz 方波 + UART0 摘要打印
+```
+
+---
+
+## 2. 硬件接线总表（对齐外壳面板）
+
+| 外壳/面板部件 | 信号脚 | TM4C123G 引脚 | 复用功能 / 说明 |
+| :--- | :--- | :--- | :--- |
+| **CH1 INPUT (BNC)** | 模拟输入 | **`PE3`** | `AIN0`（必须经 0~3.3V 保护前端接入） |
+| **1.8" ST7735 TFT** | `SCL / SCK` | **`PA2`** | `SSI0CLK`（16 MHz 硬件 SPI） |
+| | `SDA / MOSI` | **`PA5`** | `SSI0TX` |
+| | `CS` | **`PA3`** | GPIO 软件片选 |
+| | `DC / A0` | **`PA6`** | 数据/命令切换 |
+| | `RES / RST` | **`PA7`** | 硬件复位 |
+| | `VCC / BL / GND` | `3.3V / 3.3V / GND` | 3.3V 供电（背光可串 10~47Ω 限流） |
+| **面板按键 × 4** | `MENU` | **`PC4`** | 切换旋钮调节项（时基 / V/div / 触发电平） |
+| *(按下接地，内部上拉)* | `RUN` | **`PC5`** | `RUN` / `HOLD` 暂停切换 |
+| | `CH` | **`PC6`** | 切换上升沿 `^` / 下降沿 `v` 触发 |
+| | `AUTO` | **`PC7`** | 一键自动设置触发电平、时基和垂直档位 |
+| **EC11 旋转编码器** | `A 相` | **`PD0`** | 旋转解码（⚠️ 严禁使用 `PB6`） |
+| *(公共端接地)* | `B 相` | **`PD1`** | 旋转解码（⚠️ 严禁使用 `PB7`） |
+| | `SW 按压` | **`PD2`** | 同 `MENU`，快速切换旋钮调节项 |
+| **面板状态绿灯** | `LED+` | **`PF3`** | 板载绿灯并行引出（串 330Ω 电阻），RUN 亮 |
+| **侧面 UART 口** | `RX / TX` | **`PA0 / PA1`** | `UART0` 115200 bps（同时通向 Debug USB） |
+| **侧面 GPIO 校准口** | `CAL_1K` | **`PB4`** | `M0PWM2` 输出 1.000 kHz / 3.3V 自检方波 |
+
+> **⚠️ LaunchPad 硬件避坑提醒**：
+> 1. 板载 0Ω 电阻 `R9/R10` 将 **`PD0` 与 `PB6`**、**`PD1` 与 `PB7`** 物理短接，因此本设计已将 `PB6/PB7` 留空，请勿再接其他外设。
+> 2. **`PC0 ~ PC3`** 为 JTAG/SWD 烧录口，切勿挪用。
+
+---
+
+## 3. 前端保护小板电路建议（装入底壳 `42 × 26 mm` 位置）
+
+尽管只测 `0 ~ 3.3 V`，仍强烈建议在 BNC 接口与 `PE3` 之间加一级最简保护电路，防止接错电源或静电击穿 ADC：
+
+```text
+                       3.3V
+                        ▲
+                        │ (BAT54S 上管，阴极接 3.3V)
+                        ┴
+BNC 中心 ──[ R1: 1kΩ ]──┼──[ R2: 100Ω ]──▶ PE3 (AIN0)
+                        ┬             │
+                        │ (BAT54S 下管)  [ C1: 100pF ] (高频滤波/采样保持缓冲)
+                        ▼             │
+BNC 屏蔽 ────────────── GND ──────────┴── GND
+```
+
+* `R1 = 1 kΩ`：限流保护电阻（就算误接 5V/12V 也能把电流限在几毫安内，保护芯片）。
+* `D1/D2 = BAT54S`（双肖特基钳位二极管）：把输入电压安全钳位在 `-0.3V ~ 3.6V` 内。
+* `C1 = 100 pF`（可选）：滤除超高频干扰，并为 SAR ADC 采样电容提供瞬态电荷。
+
+---
+
+## 4. Keil MDK 工程搭建步骤
+
+1. **安装依赖**：
+   * Keil MDK 5 + Device Pack `Keil::TM4C_DFP`（选择芯片 `TM4C123GH6PM`）。
+   * 下载并安装 TI 官方 **TivaWare for C Series**（例如安装到 `C:\ti\TivaWare_C_Series-2.2.0.295`）。
+2. **新建 Keil 工程**：
+   * 将本目录 `src/*.c` 全部加入工程 Source Group；
+   * 加入 TivaWare 的 `driverlib/rvmdk/driverlib.lib` 以及 `startup_rvmdk.S`。
+3. **关键编译选项（Options for Target）**：
+   * **Target** 页：Floating Point Hardware 选择 **`Single Precision`**（启用 Cortex-M4F 硬件浮点）。
+   * **C/C++** 页：
+     * 勾选 **`C99 Mode`**（或在 Compiler Version 中选择 AC6 / C99）。
+     * Include Paths 添加：`.\inc` 以及 TivaWare 根目录（如 `C:\ti\TivaWare_C_Series-2.2.0.295`）。
+     * Define 添加：`PART_TM4C123GH6PM, TARGET_IS_TM4C123_RB1`（若用旧版 TivaWare 2.1，改为 `TARGET_IS_BLIZZARD_RB1`）。
+   * **Debug** 页：选择 **`Stellaris ICDI`**。
+4. **绑定中断向量（极重要！）**：
+   打开 Keil 工程里的 `startup_rvmdk.S`，找到中断向量表，确认以下两项与代码一致（并在文件顶部 `EXTERN` 声明）：
+   * SysTick Handler -> `SysTick_Handler`
+   * ADC Sequence 3 -> `ADC0Seq3_Handler`
+
+---
+
+## 5. 上电自检方法
+
+1. 烧录程序后，观察 1.8 寸屏是否出现深蓝灰网格、顶部 `CH1 1.00V 200us/d RUN` 和底部 `Vpp / Freq`。
+   * 若颜色红蓝反了（黄色变成青色），改 `src/st7735.c` 里 `0x36` 寄存器的 `0xA0` 为 `0xA8`；
+   * 若画面倒置，改为 `0x60` 或 `0x68`；
+   * 若屏幕四周有 1~2 像素花边，微调 `ST7735_XSTART` / `ST7735_YSTART`。
+2. 用一根杜邦线把 **`PB4`（内置 1 kHz 校准方波）** 连到 **`PE3`**（或 BNC 保护输入端），屏幕上立刻会出现稳定的黄色方波，底部显示约 `Vpp 3.30V`、`F:1.00kHz`。
+3. 拧动 EC11 旋钮测试时基缩放，按 `MENU` 切换调 `V/div` 和触发电平，按 `RUN` 测试暂停，按 `AUTO` 测试自动捕获。

@@ -1,0 +1,29 @@
+# macOS
+.DS_Store
+
+# Keil MDK build outputs & user files
+Objects/
+Listings/
+DebugConfig/
+RTE/
+*.axf
+*.bin
+*.build_log.htm
+*.crf
+*.d
+*.dep
+*.fed
+*.hex
+*.htm
+*.iex
+*.lnp
+*.lst
+*.map
+*.o
+*.plg
+*.sct
+*.tra
+*.uvguix.*
+*.uvoptx
+*.uvopt
+*.bak
