@@ -11,8 +11,8 @@
  * 不同批次 1.8 寸 ST7735 模组 (绿标/红标/黑标) 可能存在 1~2 像素边框偏移
  * 若点亮后屏幕边缘有花边，微调下面两个偏移值 (常见为 0/0 或 1/2)
  */
-#define ST7735_XSTART   0
-#define ST7735_YSTART   0
+#define ST7735_XSTART   1
+#define ST7735_YSTART   2
 
 #define CS_LOW()        GPIOPinWrite(LCD_GPIO_BASE, LCD_PIN_CS,  0)
 #define CS_HIGH()       GPIOPinWrite(LCD_GPIO_BASE, LCD_PIN_CS,  LCD_PIN_CS)

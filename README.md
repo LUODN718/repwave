@@ -94,10 +94,8 @@ BNC 屏蔽 ────────────── GND ───────�
      * Include Paths 添加：`.\inc` 以及 TivaWare 根目录（如 `C:\ti\TivaWare_C_Series-2.2.0.295`）。
      * Define 添加：`PART_TM4C123GH6PM, TARGET_IS_TM4C123_RB1`（若用旧版 TivaWare 2.1，改为 `TARGET_IS_BLIZZARD_RB1`）。
    * **Debug** 页：选择 **`Stellaris ICDI`**。
-4. **绑定中断向量（极重要！）**：
-   打开 Keil 工程里的 `startup_rvmdk.S`，找到中断向量表，确认以下两项与代码一致（并在文件顶部 `EXTERN` 声明）：
-   * SysTick Handler -> `SysTick_Handler`
-   * ADC Sequence 3 -> `ADC0Seq3_Handler`
+4. **确认 SysTick 中断向量**：
+   Keil 自带的 `startup_TM4C123.s` 默认已将 SysTick 指向 **`SysTick_Handler`**，无需额外修改（ADC DMA 采集已改为轮询 `UDMA_MODE_STOP`，不再依赖 ADC 中断向量名）。若使用的是 TivaWare 原始 `startup_rvmdk.S`，只需把 SysTick Handler 改为 `SysTick_Handler` 即可。
 
 ---
 

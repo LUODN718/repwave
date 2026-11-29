@@ -54,6 +54,14 @@ void ScopeUART_Init(void)
 
     UARTConfigSetExpClk(DBG_UART_BASE, SYS_CLK_HZ, DBG_UART_BAUD,
                         UART_CONFIG_WLEN_8 | UART_CONFIG_STOP_ONE | UART_CONFIG_PAR_NONE);
+
+    /* 上电先打一行提示，便于串口确认 MCU 正常运行 */
+    {
+        const char *banner = "\r\n=== TM4C123G MiniScope Ready ===\r\n";
+        while (*banner) {
+            UARTCharPut(DBG_UART_BASE, (unsigned char)(*banner++));
+        }
+    }
 }
 
 static void uart_puts(const char *s)
@@ -69,9 +77,9 @@ void ScopeUART_PrintSummary(const ScopeMeasure_t *meas, uint32_t sample_hz)
     if (!meas) return;
 
     snprintf(line, sizeof(line),
-             "Fs=%luHz | Vpp=%.2fV | Vmax=%.2fV | Vmin=%.2fV | Vrms=%.2fV | Freq=%.1fHz | Trig=%d\r\n",
+             "Fs=%luHz | Vdc=%.2fV | Vpp=%.2fV | Vmax=%.2fV | Vmin=%.2fV | Freq=%.1fHz | Trig=%d\r\n",
              (unsigned long)sample_hz,
-             meas->v_pp, meas->v_max, meas->v_min, meas->v_rms,
+             meas->v_avg, meas->v_pp, meas->v_max, meas->v_min,
              meas->freq_hz, meas->triggered ? 1 : 0);
     uart_puts(line);
 }

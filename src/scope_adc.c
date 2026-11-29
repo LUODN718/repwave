@@ -2,26 +2,29 @@
 
 #include "inc/hw_memmap.h"
 #include "inc/hw_types.h"
-#include "inc/hw_ints.h"
 #include "inc/hw_adc.h"
 #include "driverlib/sysctl.h"
 #include "driverlib/gpio.h"
 #include "driverlib/adc.h"
 #include "driverlib/timer.h"
 #include "driverlib/udma.h"
-#include "driverlib/interrupt.h"
 
-/* uDMA 控制表必须 1024 字节对齐 (Keil ARMCC / ARMCLANG 均支持) */
+/* uDMA 控制表必须 1024 字节对齐 (Keil ARMCC / ARMCLANG / GCC 均支持) */
 #if defined(__CC_ARM)
 __align(1024) static uint8_t g_udma_ctrl_table[1024];
 #else
 static uint8_t g_udma_ctrl_table[1024] __attribute__((aligned(1024)));
 #endif
 
-/* 采样数据缓冲 */
+/*
+ * TM4C123G 的 ADC_O_SSFIFO3 是 32-bit 寄存器，uDMA 必须使用 UDMA_SIZE_32
+ * 搬运完成后再复制到 16-bit 供 DSP/UI 使用，避免总线错位
+ */
+static uint32_t g_adc_dma_buf[SCOPE_BUF_LEN];
 static uint16_t g_adc_buf[SCOPE_BUF_LEN];
-static volatile bool g_capture_done = false;
-static uint8_t g_timebase_idx = 2;  /* 默认索引 2: 200 us/div (100 kHz) */
+static bool     g_capturing    = false;
+static bool     g_capture_done = false;
+static uint8_t  g_timebase_idx = 2; /* 默认索引 2: 200 us/div (100 kHz) */
 
 /*
  * 横屏宽度 160 px = 8 格, 每格 20 像素点
@@ -72,32 +75,32 @@ void ScopeADC_Init(void)
     uDMAEnable();
     uDMAControlBaseSet(g_udma_ctrl_table);
 
-    /* 配置 ADC0 SS3 对应的 uDMA 通道 (UDMA_CHANNEL_ADC3) */
-    uDMAChannelAttributeDisable(UDMA_CHANNEL_ADC3,
-                                UDMA_ATTR_ALTSELECT |
-                                UDMA_ATTR_HIGH_PRIORITY |
-                                UDMA_ATTR_REQMASK);
-    uDMAChannelAttributeEnable(UDMA_CHANNEL_ADC3, UDMA_ATTR_USEBURST);
-
+    /*
+     * 显式绑定通道 17 到 ADC0 SS3，并清除全部属性(禁用 USEBURST!)
+     * ADC0 SS3 FIFO 深度仅 1，必须响应单次请求且按 32-bit 读取 SSFIFO3
+     */
+    uDMAChannelAssign(UDMA_CH17_ADC0_3);
+    uDMAChannelAttributeDisable(UDMA_CHANNEL_ADC3, UDMA_ATTR_ALL);
     uDMAChannelControlSet(UDMA_CHANNEL_ADC3 | UDMA_PRI_SELECT,
-                          UDMA_SIZE_16 |
+                          UDMA_SIZE_32 |
                           UDMA_SRC_INC_NONE |
-                          UDMA_DST_INC_16 |
+                          UDMA_DST_INC_32 |
                           UDMA_ARB_1);
 
-    /* 4. 配置 ADC0 Sample Sequencer 3: 定时器触发, 单通道 AIN0 */
+    /* 4. 配置 ADC0 Sample Sequencer 3: Timer 定时触发, 单通道 AIN0 */
     ADCSequenceDisable(SCOPE_ADC_BASE, 3);
-    ADCHardwareOversampleConfigure(SCOPE_ADC_BASE, 0);  /* 关闭硬件平均以保留高频细节 */
+    ADCHardwareOversampleConfigure(SCOPE_ADC_BASE, 0);
     ADCSequenceConfigure(SCOPE_ADC_BASE, 3, ADC_TRIGGER_TIMER, 0);
     ADCSequenceStepConfigure(SCOPE_ADC_BASE, 3, 0,
                              SCOPE_ADC_CHANNEL | ADC_CTL_IE | ADC_CTL_END);
     ADCSequenceDMAEnable(SCOPE_ADC_BASE, 3);
     ADCSequenceEnable(SCOPE_ADC_BASE, 3);
+    ADCIntClear(SCOPE_ADC_BASE, 3);
 
-    /* 仅开启 DMA 搬运完成中断 (避免每采样 1 个点进一次中断) */
-    ADCIntClearEx(SCOPE_ADC_BASE, ADC_INT_DMA_SS3);
-    ADCIntEnableEx(SCOPE_ADC_BASE, ADC_INT_DMA_SS3);
-    IntEnable(INT_ADC0SS3);
+    /*
+     * 不开启 NVIC INT_ADC0SS3 中断，避免 Keil 不同启动文件中断名不一致导致死机；
+     * 直接通过 uDMAChannelModeGet() 轮询 Basic 传输结束标志 (UDMA_MODE_STOP)
+     */
 
     /* 5. 配置 Timer0A 为周期定时器并输出 ADC 硬件触发信号 */
     TimerConfigure(TIMER0_BASE, TIMER_CFG_PERIODIC);
@@ -134,17 +137,21 @@ const ScopeTimebase_t *ScopeADC_GetTimebaseInfo(uint8_t idx)
 
 void ScopeADC_StartCapture(void)
 {
+    uint32_t dummy;
     g_capture_done = false;
+    g_capturing    = true;
 
-    /* 停止定时器并清空残留 FIFO，确保本帧数据连续干净 */
+    /* 停止定时器并清空残留 FIFO 与溢出标志 */
     TimerDisable(TIMER0_BASE, TIMER_A);
-    ADCIntClearEx(SCOPE_ADC_BASE, ADC_INT_DMA_SS3);
+    uDMAChannelDisable(UDMA_CHANNEL_ADC3);
+    while (ADCSequenceDataGet(SCOPE_ADC_BASE, 3, &dummy) > 0) {}
+    ADCIntClear(SCOPE_ADC_BASE, 3);
 
-    /* 重新装载 uDMA 传输任务: 从 ADC0 SSFIFO3 搬运 SCOPE_BUF_LEN 个 16-bit 数据 */
+    /* 重新装载 uDMA Basic 传输: 32-bit 搬运 SCOPE_BUF_LEN 个采样点 */
     uDMAChannelTransferSet(UDMA_CHANNEL_ADC3 | UDMA_PRI_SELECT,
                            UDMA_MODE_BASIC,
                            (void *)(SCOPE_ADC_BASE + ADC_O_SSFIFO3),
-                           (void *)g_adc_buf,
+                           (void *)g_adc_dma_buf,
                            SCOPE_BUF_LEN);
     uDMAChannelEnable(UDMA_CHANNEL_ADC3);
 
@@ -154,7 +161,28 @@ void ScopeADC_StartCapture(void)
 
 bool ScopeADC_IsCaptureDone(void)
 {
-    return g_capture_done;
+    uint16_t i;
+
+    if (g_capture_done) {
+        return true;
+    }
+
+    if (g_capturing) {
+        uint32_t mode = uDMAChannelModeGet(UDMA_CHANNEL_ADC3 | UDMA_PRI_SELECT);
+        if (mode == UDMA_MODE_STOP) {
+            TimerDisable(TIMER0_BASE, TIMER_A);
+            ADCIntClear(SCOPE_ADC_BASE, 3);
+
+            for (i = 0; i < SCOPE_BUF_LEN; i++) {
+                g_adc_buf[i] = (uint16_t)(g_adc_dma_buf[i] & 0x0FFFU);
+            }
+            g_capturing    = false;
+            g_capture_done = true;
+            return true;
+        }
+    }
+
+    return false;
 }
 
 const uint16_t *ScopeADC_GetBuffer(void)
@@ -162,16 +190,8 @@ const uint16_t *ScopeADC_GetBuffer(void)
     return g_adc_buf;
 }
 
-/*
- * ADC0 SS3 中断服务函数
- * 请在 Keil 工程的 startup_rvmdk.S 中将 ADC Sequence 3 向量指向 ADC0Seq3_Handler
- */
+/* 保留空中断入口兼容已有 startup_rvmdk.S 配置 */
 void ADC0Seq3_Handler(void)
 {
-    uint32_t status = ADCIntStatusEx(SCOPE_ADC_BASE, true);
-    if (status & ADC_INT_DMA_SS3) {
-        ADCIntClearEx(SCOPE_ADC_BASE, ADC_INT_DMA_SS3);
-        TimerDisable(TIMER0_BASE, TIMER_A);
-        g_capture_done = true;
-    }
+    ADCIntClear(SCOPE_ADC_BASE, 3);
 }

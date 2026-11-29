@@ -144,19 +144,26 @@ void ScopeUI_DrawBottomBar(const ScopeMeasure_t *meas, const ScopeState_t *state
 {
     char text[28];
 
-    /* 左侧: Vpp */
-    snprintf(text, sizeof(text), "Vpp %.2fV ", meas->v_pp);
-    ST7735_DrawString(2, BOT_BAR_Y + 4, text, COLOR_WHITE, COLOR_BAR_BG);
+    /* 直流信号 (如干电池 / 稳压电源) 自动切为直观的 Vdc 显示，交流信号显示 Vpp + Freq */
+    if (meas->freq_hz < 1.0f && meas->v_pp < 0.15f) {
+        snprintf(text, sizeof(text), "Vdc %.2fV ", meas->v_avg);
+        ST7735_DrawString(2, BOT_BAR_Y + 4, text, COLOR_WAVE_YEL, COLOR_BAR_BG);
 
-    /* 中右: Freq (自动切换 Hz / kHz 单位) */
-    if (meas->freq_hz >= 1000.0f) {
-        snprintf(text, sizeof(text), "F:%.2fkHz", meas->freq_hz / 1000.0f);
-    } else if (meas->freq_hz >= 1.0f) {
-        snprintf(text, sizeof(text), "F:%5.0fHz", meas->freq_hz);
+        snprintf(text, sizeof(text), "Vpp %.2fV", meas->v_pp);
+        ST7735_DrawString(66, BOT_BAR_Y + 4, text, COLOR_WHITE, COLOR_BAR_BG);
     } else {
-        snprintf(text, sizeof(text), "F:  ---  ");
+        snprintf(text, sizeof(text), "Vpp %.2fV ", meas->v_pp);
+        ST7735_DrawString(2, BOT_BAR_Y + 4, text, COLOR_WHITE, COLOR_BAR_BG);
+
+        if (meas->freq_hz >= 1000.0f) {
+            snprintf(text, sizeof(text), "F:%.2fkHz", meas->freq_hz / 1000.0f);
+        } else if (meas->freq_hz >= 1.0f) {
+            snprintf(text, sizeof(text), "F:%5.0fHz", meas->freq_hz);
+        } else {
+            snprintf(text, sizeof(text), "F:  ---  ");
+        }
+        ST7735_DrawString(66, BOT_BAR_Y + 4, text, COLOR_WHITE, COLOR_BAR_BG);
     }
-    ST7735_DrawString(66, BOT_BAR_Y + 4, text, COLOR_WHITE, COLOR_BAR_BG);
 
     /* 最右: 触发沿 + 触发电平焦点提示 */
     snprintf(text, sizeof(text), "%c", (state->trig_edge == TRIG_RISING) ? '^' : 'v');
