@@ -14,7 +14,7 @@
 #define SCOPE_VIEW_WIDTH        160         /* 横屏宽度 (像素) */
 
 /* =========================================================================
- * 1. 模拟输入 (CH1 INPUT BNC -> 0~3.3V 保护前端 -> PE3)
+ * 1. 模拟输入 (待测电压 0~3.3V -> PE3)
  * ========================================================================= */
 #define SCOPE_ADC_PERIPH        SYSCTL_PERIPH_ADC0
 #define SCOPE_ADC_BASE          ADC0_BASE
@@ -30,7 +30,7 @@
  *    PA3 -> CS  (软件控制)
  *    PA6 -> DC  (A0 / RS)
  *    PA7 -> RST (RES)
- *    BL  -> 接 3.3V (或经限流电阻接高电平)
+ *    BL  -> 接 +3.3V
  * ========================================================================= */
 #define LCD_SSI_PERIPH          SYSCTL_PERIPH_SSI0
 #define LCD_SSI_BASE            SSI0_BASE
@@ -45,42 +45,45 @@
 #define LCD_PIN_RST             GPIO_PIN_7
 
 /* =========================================================================
- * 3. 面板 4 个功能按键 (对应外壳右下角 MENU / RUN / CH / AUTO)
- *    使用 PC4 ~ PC7 (避开 PC0~PC3 JTAG 调试脚!)
- *    按下接地 (低电平有效，MCU 内部使能上拉)
+ * 3. 板载双按键 (LaunchPad 自带 SW1 / SW2, 低电平有效, 内部上拉)
+ *    SW1 (PF4): 短按 = RUN/HOLD 暂停切换, 长按(0.6s) = 一键 AUTO
+ *    SW2 (PF0): 短按 = MENU 切换旋钮调节项, 长按(0.6s) = 切换触发沿(^/v)
+ *    注意: PF0 默认被 NMI 锁定，初始化代码中已自动解锁
  * ========================================================================= */
-#define KEY_GPIO_PERIPH         SYSCTL_PERIPH_GPIOC
-#define KEY_GPIO_BASE           GPIO_PORTC_BASE
-#define KEY_PIN_MENU            GPIO_PIN_4      /* 切换旋钮模式: 时基 / 垂直档位 / 触发电平 */
-#define KEY_PIN_RUN             GPIO_PIN_5      /* RUN / HOLD 运行暂停切换 */
-#define KEY_PIN_CH              GPIO_PIN_6      /* 触发沿切换 / 扩展通道 */
-#define KEY_PIN_AUTO            GPIO_PIN_7      /* 一键 AUTO 自动匹配时基与触发电平 */
-#define KEY_ALL_PINS            (KEY_PIN_MENU | KEY_PIN_RUN | KEY_PIN_CH | KEY_PIN_AUTO)
+#define KEY_GPIO_PERIPH         SYSCTL_PERIPH_GPIOF
+#define KEY_GPIO_BASE           GPIO_PORTF_BASE
+#define KEY_PIN_SW1             GPIO_PIN_4      /* 板载 SW1 (左键) */
+#define KEY_PIN_SW2             GPIO_PIN_0      /* 板载 SW2 (右键, 需解锁) */
+#define KEY_ALL_PINS            (KEY_PIN_SW1 | KEY_PIN_SW2)
 
 /* =========================================================================
- * 4. 面板 EC11 旋转编码器 (对应外壳右上角旋钮)
- *    注意: LaunchPad 板上 R9/R10 将 PD0-PB6、PD1-PB7 短接，
- *          因此本工程明确禁用 PB6/PB7，使其保持默认高阻态！
+ * 4. 旋钮编码器模块 (丝印: B / C / A / GND / VCC)
+ *    VCC -> +3.3V (切勿接 5V)
+ *    GND -> GND
+ *    A   -> PC4 (编码器 A 相)
+ *    B   -> PC5 (编码器 B 相)
+ *    C   -> PC6 (编码器按压开关 SW, 短按同 MENU 切换旋钮调节项)
+ *    说明: 选用 PC4~PC6 连续 3 脚，避开 PC0~PC3(JTAG) 且无 R9/R10 短接冲突
  * ========================================================================= */
-#define ENC_GPIO_PERIPH         SYSCTL_PERIPH_GPIOD
-#define ENC_GPIO_BASE           GPIO_PORTD_BASE
-#define ENC_PIN_A               GPIO_PIN_0
-#define ENC_PIN_B               GPIO_PIN_1
-#define ENC_PIN_SW              GPIO_PIN_2      /* 旋钮按压键 */
-#define ENC_ALL_PINS            (ENC_PIN_A | ENC_PIN_B | ENC_PIN_SW)
+#define ENC_GPIO_PERIPH         SYSCTL_PERIPH_GPIOC
+#define ENC_GPIO_BASE           GPIO_PORTC_BASE
+#define ENC_PIN_A               GPIO_PIN_4      /* PC4 -> 旋钮 A */
+#define ENC_PIN_B               GPIO_PIN_5      /* PC5 -> 旋钮 B */
+#define ENC_PIN_C               GPIO_PIN_6      /* PC6 -> 旋钮 C (按压键) */
+#define ENC_ALL_PINS            (ENC_PIN_A | ENC_PIN_B | ENC_PIN_C)
+#define ENC_STEPS_PER_DETENT    4               /* 每拧一格脉冲数 (若拧两格才动改为 2) */
 
 /* =========================================================================
- * 5. 状态指示 LED (对应外壳右上角绿灯 + 板载 RGB LED)
+ * 5. 状态指示 LED (板载 RGB LED, PF3 绿灯可并联引出至外壳)
  * ========================================================================= */
 #define LED_GPIO_PERIPH         SYSCTL_PERIPH_GPIOF
 #define LED_GPIO_BASE           GPIO_PORTF_BASE
-#define LED_PIN_RED             GPIO_PIN_1      /* HOLD 状态指示 */
-#define LED_PIN_BLUE            GPIO_PIN_2      /* 触发捕获闪烁 */
-#define LED_PIN_GREEN           GPIO_PIN_3      /* RUN 状态绿灯 (可并联引出到面板) */
+#define LED_PIN_RED             GPIO_PIN_1      /* HOLD 状态红灯 */
+#define LED_PIN_BLUE            GPIO_PIN_2      /* 触发捕获蓝灯 */
+#define LED_PIN_GREEN           GPIO_PIN_3      /* RUN 状态绿灯 */
 
 /* =========================================================================
  * 6. 内置自检校准方波 (PWM0 M0PWM2 -> PB4, 1.000 kHz / 50% 占空比 / 3.3V)
- *    可引出到外壳侧面 GPIO 扩展口，接回 CH1 BNC 即可自检
  * ========================================================================= */
 #define CALIB_PWM_PERIPH        SYSCTL_PERIPH_PWM0
 #define CALIB_PWM_BASE          PWM0_BASE
@@ -90,7 +93,7 @@
 #define CALIB_DEFAULT_FREQ_HZ   1000UL
 
 /* =========================================================================
- * 7. UART0 调试与上位机通信 (PA0=RX, PA1=TX, 板载 Debug USB + 侧面 UART 口)
+ * 7. UART0 调试与上位机通信 (PA0=RX, PA1=TX, 板载 Debug USB 虚拟串口)
  * ========================================================================= */
 #define DBG_UART_PERIPH         SYSCTL_PERIPH_UART0
 #define DBG_UART_BASE           UART0_BASE

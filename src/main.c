@@ -47,18 +47,18 @@ static void HandleUserInput(ScopeState_t *state,
     ScopeButton_t btn = ScopeInput_PopButton();
     int8_t delta = ScopeInput_PopEncoderDelta();
 
-    /* 1. 处理 4 个面板按键 + 旋钮按压键 */
+    /* 1. 处理板载按键 SW1(PF4) / SW2(PF0) 与旋钮 C(PC6) 按压 */
     switch (btn) {
-    case BTN_MENU:
+    case BTN_SW2_SHORT:
     case BTN_ENC_SW:
-        /* 循环切换旋钮控制项: 时基 -> 垂直档位 -> 触发电平 */
+        /* SW2 短按 或 旋钮按压: 循环切换旋钮调节项 (时基 -> 垂直档位 -> 触发电平) */
         state->knob_mode = (ScopeKnobMode_t)((state->knob_mode + 1U) % 3U);
         *ui_top_dirty = true;
         *ui_bot_dirty = true;
         break;
 
-    case BTN_RUN:
-        /* 运行 / 暂停 (HOLD) 切换 */
+    case BTN_SW1_SHORT:
+        /* SW1 短按: 运行 / 暂停 (HOLD) 切换 */
         state->is_running = !state->is_running;
         if (state->is_running) {
             ScopeADC_StartCapture();
@@ -66,14 +66,14 @@ static void HandleUserInput(ScopeState_t *state,
         *ui_top_dirty = true;
         break;
 
-    case BTN_CH:
-        /* 切换上升沿 / 下降沿触发 */
+    case BTN_SW2_LONG:
+        /* SW2 长按: 切换上升沿 / 下降沿触发 */
         state->trig_edge = (state->trig_edge == TRIG_RISING) ? TRIG_FALLING : TRIG_RISING;
         *ui_bot_dirty = true;
         break;
 
-    case BTN_AUTO:
-        /* 一键 AUTO: 自动设置触发电平为中值，并按测得频率匹配最佳时基 */
+    case BTN_SW1_LONG:
+        /* SW1 长按: 一键 AUTO 自动匹配触发电平、时基和垂直档位 */
         if (last_meas->v_pp > 0.2f) {
             state->trig_volts = 0.5f * (last_meas->v_max + last_meas->v_min);
         } else {
