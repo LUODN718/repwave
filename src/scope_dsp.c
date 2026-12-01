@@ -79,7 +79,7 @@ void ScopeDSP_Process(const uint16_t *raw_buf,
 
     /* 3. 多周期中值过零测频 (峰峰值过小如纯直流时直接返回 0 Hz) */
     out->freq_hz = 0.0f;
-    if ((max_code - min_code) > 150U) {
+    if ((int32_t)(max_code - min_code) > 150) {
         int32_t mid_code = (int32_t)((max_code + min_code) >> 1);
         int32_t hyst     = (int32_t)((max_code - min_code) / 8U);
         if (hyst < 20) hyst = 20;

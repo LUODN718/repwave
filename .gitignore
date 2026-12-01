@@ -1,6 +1,10 @@
 # macOS
 .DS_Store
 
+# ARM-GCC build outputs & local TivaWare checkout
+build/
+tivaware/
+
 # Keil MDK build outputs & user files
 Objects/
 Listings/

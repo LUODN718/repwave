@@ -100,7 +100,22 @@ BNC 屏蔽 ────────────── GND ───────�
 
 ---
 
-## 5. 上电自检方法
+## 5. macOS / VS Code 编译与一键烧录（脱离 Keil）
+
+项目根目录已提供 `Makefile`、`gcc/startup_gcc.c`、`gcc/tm4c123g.ld` 以及 `.vscode/` 配置，与 Windows Keil 工程完全兼容共存：
+
+1. **编译**：在项目目录（或 VS Code 终端）直接运行 `make`（或在 VS Code 按 `Cmd+Shift+B`），生成 `build/miniscope.elf` 和 `build/miniscope.bin`。
+2. **烧录**：将开发板 **DEBUG USB** 插到 Mac 并把电源开关拨到 `DEBUG` 侧，运行 **`make flash`**（通过 OpenOCD + TI ICDI 自动烧录、校验并复位运行）。
+3. **重装/换机拉取 TivaWare**（仅首次）：
+   ```bash
+   git clone --depth=1 --filter=blob:none --sparse https://github.com/energia/tivac-core.git .tmp && \
+   (cd .tmp && git sparse-checkout set system/inc system/driverlib) && \
+   mkdir -p tivaware && cp -R .tmp/system/inc .tmp/system/driverlib tivaware/ && rm -rf .tmp
+   ```
+
+---
+
+## 6. 上电自检方法
 
 1. 烧录程序后，观察 1.8 寸屏是否出现深蓝灰网格、顶部 `CH1 1.00V 200us/d RUN` 和底部 `Vpp / Freq`。
    * 若颜色红蓝反了（黄色变成青色），改 `src/st7735.c` 里 `0x36` 寄存器的 `0xA0` 为 `0xA8`；

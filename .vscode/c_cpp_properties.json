@@ -1,0 +1,20 @@
+{
+    "configurations": [
+        {
+            "name": "TM4C123G-Mac-GCC",
+            "includePath": [
+                "${workspaceFolder}/inc",
+                "${workspaceFolder}/tivaware"
+            ],
+            "defines": [
+                "PART_TM4C123GH6PM",
+                "TARGET_IS_TM4C123_RB1",
+                "gcc"
+            ],
+            "compilerPath": "${env:HOME}/.local/opt/xpack-arm-none-eabi-gcc-14.2.1-1.1/bin/arm-none-eabi-gcc",
+            "cStandard": "c99",
+            "intelliSenseMode": "gcc-arm"
+        }
+    ],
+    "version": 4
+}
