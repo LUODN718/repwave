@@ -13,17 +13,19 @@ TM4C123G_MiniScope/
 │   ├── board_config.h         # 统一引脚定义与系统参数
 │   ├── scope_adc.h            # Timer0A + ADC0(SS3) + uDMA 采集接口
 │   ├── scope_dsp.h            # 峰峰值/有效值/测频/软件触发/AUTO 算法接口
+│   ├── scope_fft.h            # 256 点实数 FFT 频谱分析与寻峰接口
 │   ├── st7735.h               # 1.8寸 ST7735 SPI 驱动接口
-│   ├── scope_ui.h             # 示波器 UI 与零闪烁列缓冲刷新接口
-│   ├── scope_input.h          # 4 按键 + EC11 编码器 + 状态 LED 接口
+│   ├── scope_ui.h             # 示波器 + FFT 频谱仪双界面零闪烁刷新接口
+│   ├── scope_input.h          # 板载 SW1/SW2 + 旋钮 (B/C/A) + 状态 LED 接口
 │   └── scope_calib_pwm.h      # 1kHz 自检校准方波 + UART0 调试输出接口
 └── src/
-    ├── main.c                 # 80MHz 系统初始化与示波器主循环状态机
-    ├── scope_adc.c            # 硬件定时触发 DMA 采样（最高 400 kSPS）
+    ├── main.c                 # 80MHz 系统初始化与 SCOPE/FFT 双模式主循环
+    ├── scope_adc.c            # 硬件定时触发 32-bit DMA 采样（最高 400 kSPS）
     ├── scope_dsp.c            # 带滞回触发对齐、多周期中值测频、AUTO 自动量程
+    ├── scope_fft.c            # 零依赖 256 点硬件浮点 FFT（去直流+汉宁窗+LIN/dB）
     ├── st7735.c               # 16MHz SSI0 驱动 + 内置 5x7 ASCII 字库
-    ├── scope_ui.c             # 顶栏/底栏 + 192字节单列零闪烁波形绘制
-    ├── scope_input.c          # 20ms 按键消抖 + EC11 四倍频正交解码
+    ├── scope_ui.c             # 192 字节单列零闪烁波形 & 频谱柱状图绘制
+    ├── scope_input.c          # PF0 自动解锁 + 短/长按消抖 + 旋钮正交解码
     └── scope_calib_pwm.c      # PB4(M0PWM2) 1kHz 方波 + UART0 摘要打印
 ```
 
@@ -40,12 +42,12 @@ TM4C123G_MiniScope/
 | | `DC / A0` | **`PA6`** | 数据/命令切换 |
 | | `RES / RST` | **`PA7`** | 硬件复位 |
 | | `VCC / BL / GND` | `3.3V / 3.3V / GND` | 3.3V 供电（背光可串 10~47Ω 限流） |
-| **板载按键 × 2** | `SW1` (左键) | **`PF4`** | 短按：`RUN / HOLD` 暂停切换；长按 (0.6s)：一键 **`AUTO`** |
-| *(无需外接连线)* | `SW2` (右键) | **`PF0`** | 短按：`MENU` 切换旋钮项；长按 (0.6s)：切换触发沿 `^` / `v`（代码已自动解锁 PF0） |
+| **板载按键 × 2** | `SW1` (左键) | **`PF4`** | 短按：`RUN / HOLD`；长按 (0.6s)：一键 **`AUTO`**（两模式通用） |
+| *(无需外接连线)* | `SW2` (右键) | **`PF0`** | 示波器模式：短按切旋钮项 / 长按切触发沿；FFT 模式：短按切 `LIN/dB` |
 | **旋钮模块 (B/C/A)** | `VCC / GND` | **`+3.3V / GND`** | ⚠️ 务必接 `3.3V`，不要接 `5V` |
-| *(丝印 B、C、A)* | `A` 相 | **`PC4`** | 旋转脉冲 A 相（若旋转方向相反，对调 A/B 即可） |
-| | `B` 相 | **`PC5`** | 旋转脉冲 B 相 |
-| | `C` 脚 | **`PC6`** | 旋钮按压键 SW（短按同 `MENU` 切换旋钮调节项） |
+| *(丝印 B、C、A)* | `A` 相 | **`PC4`** | 旋转脉冲 A 相（示波器调当前选中项；FFT 调频宽 `Span`） |
+| | `B` 相 | **`PC5`** | 旋转脉冲 B 相（若方向反了，对调 A/B 即可） |
+| | `C` 脚 | **`PC6`** | **旋钮按压键：一键切换【时域示波器 SCOPE】↔【FFT 频谱仪】** |
 | **板载/面板状态灯** | `LED+` | **`PF3`** | 板载绿灯（RUN 亮，HOLD 亮红灯 `PF1`） |
 | **Debug USB 串口** | `RX / TX` | **`PA0 / PA1`** | `UART0` 115200 bps |
 | **自检校准方波** | `CAL_1K` | **`PB4`** | `M0PWM2` 输出 1.000 kHz / 3.3V 自检方波 |
