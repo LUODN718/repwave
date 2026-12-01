@@ -95,15 +95,18 @@ void ST7735_Init(void)
                        SSI_MODE_MASTER, LCD_SPI_BITRATE, 8);
     SSIEnable(LCD_SSI_BASE);
 
-    /* 5. 硬件复位 ST7735 */
+    /* 5. 硬件复位 + 软件复位 ST7735 */
     RST_LOW();
-    delay_ms(20);
+    delay_ms(50);
     RST_HIGH();
     delay_ms(120);
 
+    lcd_write_cmd(0x01);    /* SWRESET: 软件复位 */
+    delay_ms(150);
+
     /* 6. ST7735R/S 标准初始化序列 */
     lcd_write_cmd(0x11);    /* SLPOUT: 退出休眠 */
-    delay_ms(120);
+    delay_ms(150);
 
     /* 帧率控制 (正常模式) */
     {

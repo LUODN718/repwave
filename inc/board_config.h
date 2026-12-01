@@ -34,7 +34,7 @@
  * ========================================================================= */
 #define LCD_SSI_PERIPH          SYSCTL_PERIPH_SSI0
 #define LCD_SSI_BASE            SSI0_BASE
-#define LCD_SPI_BITRATE         16000000UL      /* 16 MHz 高速刷屏 */
+#define LCD_SPI_BITRATE         8000000UL       /* 8 MHz 稳健刷屏 (ST7735 上限 ~15MHz) */
 
 #define LCD_GPIO_PERIPH         SYSCTL_PERIPH_GPIOA
 #define LCD_GPIO_BASE           GPIO_PORTA_BASE

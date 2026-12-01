@@ -25,16 +25,19 @@ SECTIONS
     .ARM.exidx :
     {
         *(.ARM.exidx*)
+        . = ALIGN(4);
     } > FLASH
 
-    .data : AT(ADDR(.text) + SIZEOF(.text) + SIZEOF(.ARM.exidx))
+    _etext = LOADADDR(.data);
+
+    .data :
     {
         . = ALIGN(4);
         _data = .;
         *(.data*)
         . = ALIGN(4);
         _edata = .;
-    } > SRAM
+    } > SRAM AT > FLASH
 
     .bss (NOLOAD) :
     {
