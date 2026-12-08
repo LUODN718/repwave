@@ -22,9 +22,9 @@ static bool     g_capturing    = false;
 static bool     g_capture_done = false;
 static uint8_t  g_timebase_idx = 2; /* 默认索引 2: 200 us/div (160 kHz) */
 
+#ifdef LCD_MODEL_28_ST7789
 /*
- * 横屏宽度 320 px = 10 格, 每格 32 像素点
- * Fs = 32 / T_div  (全部在 TM4C123G 1 MSPS 能力范围内)
+ * 2.8寸横屏 320 px = 10 格, 每格 32 像素点 -> Fs = 32 / T_div
  */
 static const ScopeTimebase_t g_timebase_table[] = {
     { " 50us", 640000UL },  /* 0: 50 us/div  -> 640 kSPS */
@@ -37,6 +37,22 @@ static const ScopeTimebase_t g_timebase_table[] = {
     { " 10ms",   3200UL },  /* 7: 10 ms/div  -> 3.2 kSPS */
     { " 20ms",   1600UL },  /* 8: 20 ms/div  -> 1.6 kSPS */
 };
+#else
+/*
+ * 1.8寸横屏 160 px = 8 格, 每格 20 像素点 -> Fs = 20 / T_div
+ */
+static const ScopeTimebase_t g_timebase_table[] = {
+    { " 50us", 400000UL },  /* 0: 50 us/div  -> 400 kSPS */
+    { "100us", 200000UL },  /* 1: 100 us/div -> 200 kSPS */
+    { "200us", 100000UL },  /* 2: 200 us/div -> 100 kSPS (默认) */
+    { "500us",  40000UL },  /* 3: 500 us/div ->  40 kSPS */
+    { "  1ms",  20000UL },  /* 4: 1 ms/div   ->  20 kSPS */
+    { "  2ms",  10000UL },  /* 5: 2 ms/div   ->  10 kSPS */
+    { "  5ms",   4000UL },  /* 6: 5 ms/div   ->   4 kSPS */
+    { " 10ms",   2000UL },  /* 7: 10 ms/div  ->   2 kSPS */
+    { " 20ms",   1000UL },  /* 8: 20 ms/div  ->   1 kSPS */
+};
+#endif
 
 #define TIMEBASE_COUNT  (sizeof(g_timebase_table) / sizeof(g_timebase_table[0]))
 

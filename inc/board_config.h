@@ -5,13 +5,25 @@
 #include <stdbool.h>
 
 /* =========================================================================
+ * 屏幕型号一键切换 (取消需要的那一行注释即可):
+ *   LCD_MODEL_18_ST7735 : 1.8寸 ST7735 (160x128 横屏) <-- 当前测试版默认
+ *   LCD_MODEL_28_ST7789 : 2.8寸 ST7789 (320x240 横屏)
+ * ========================================================================= */
+#define LCD_MODEL_18_ST7735
+/* #define LCD_MODEL_28_ST7789 */
+
+/* =========================================================================
  * 系统主频与采样配置 (TM4C123GH6PM @ 80 MHz)
  * ========================================================================= */
 #define SYS_CLK_HZ              80000000UL
 #define ADC_VREF_VOLTS          3.30f       /* 参考电压 3.3V */
 #define ADC_MAX_COUNT           4095.0f     /* 12-bit ADC 满量程 */
 #define SCOPE_BUF_LEN           512         /* 单次 DMA 采样点数 (<= 1024) */
-#define SCOPE_VIEW_WIDTH        320         /* 2.8寸 ST7789 横屏宽度 (像素) */
+#ifdef LCD_MODEL_28_ST7789
+#define SCOPE_VIEW_WIDTH        320         /* 2.8寸横屏宽度 */
+#else
+#define SCOPE_VIEW_WIDTH        160         /* 1.8寸横屏宽度 */
+#endif
 
 /* =========================================================================
  * 1. 模拟输入 (待测电压 0~3.3V -> PE3)
@@ -34,7 +46,11 @@
  * ========================================================================= */
 #define LCD_SSI_PERIPH          SYSCTL_PERIPH_SSI0
 #define LCD_SSI_BASE            SSI0_BASE
-#define LCD_SPI_BITRATE         12000000UL      /* 12 MHz 高速稳健刷屏 */
+#ifdef LCD_MODEL_28_ST7789
+#define LCD_SPI_BITRATE         12000000UL      /* 2.8寸 ST7789 12 MHz */
+#else
+#define LCD_SPI_BITRATE         8000000UL       /* 1.8寸 ST7735 8 MHz 稳健刷屏 */
+#endif
 
 #define LCD_GPIO_PERIPH         SYSCTL_PERIPH_GPIOA
 #define LCD_GPIO_BASE           GPIO_PORTA_BASE

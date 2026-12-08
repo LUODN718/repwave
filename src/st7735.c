@@ -7,20 +7,15 @@
 #include "driverlib/pin_map.h"
 #include "driverlib/ssi.h"
 
-/*
- * 2.8寸 ST7789 (240x320 原生 -> 320x240 横屏) 标准偏移为 0, 0
- * 若出现屏幕边缘花边可微调以下偏移
- */
-#define ST7789_XSTART   0
-#define ST7789_YSTART   0
-
-/*
- * 横屏方向控制 (MADCTL 0x36):
- *   0x60 = MX=1, MV=1, RGB (标准横屏 320x240)
- *   若屏幕上下颠倒 180°，改为 0xA0；
- *   若颜色红蓝通道互换 (黄色变青色)，将低位改为 0x68 或 0xA8 (BGR)。
- */
+#ifdef LCD_MODEL_28_ST7789
+#define LCD_XSTART          0
+#define LCD_YSTART          0
 #define ST7789_MADCTL_VAL   0x60
+#else
+/* 1.8寸 ST7735 (160x128 横屏) 边缘偏移: 常见 1,2 或 0,0 */
+#define LCD_XSTART          1
+#define LCD_YSTART          2
+#endif
 
 #define CS_LOW()        GPIOPinWrite(LCD_GPIO_BASE, LCD_PIN_CS,  0)
 #define CS_HIGH()       GPIOPinWrite(LCD_GPIO_BASE, LCD_PIN_CS,  LCD_PIN_CS)
@@ -114,44 +109,88 @@ void ST7735_Init(void)
     lcd_write_cmd(0x11);    /* SLPOUT: 退出休眠 */
     delay_ms(120);
 
-    /* 6. ST7789 核心配置 */
-    lcd_write_cmd(0x36);    /* MADCTL: 320x240 横屏扫描方向 */
+#ifdef LCD_MODEL_28_ST7789
+    /* 6A. 2.8寸 ST7789 (320x240) 初始化序列 */
+    lcd_write_cmd(0x36);
     lcd_write_data(ST7789_MADCTL_VAL);
 
-    lcd_write_cmd(0x3A);    /* COLMOD: 16-bit RGB565 */
+    lcd_write_cmd(0x3A);
     lcd_write_data(0x55);
 
-    /* 帧率与电源时序优化 (ST7789 典型值) */
     {
         static const uint8_t porch[] = { 0x0C, 0x0C, 0x00, 0x33, 0x33 };
         lcd_write_cmd(0xB2);
         lcd_write_data_buf(porch, sizeof(porch));
     }
-    lcd_write_cmd(0xB7);    /* Gate Control */
+    lcd_write_cmd(0xB7);
     lcd_write_data(0x35);
-    lcd_write_cmd(0xBB);    /* VCOM */
+    lcd_write_cmd(0xBB);
     lcd_write_data(0x19);
-    lcd_write_cmd(0xC0);    /* LCM Control */
+    lcd_write_cmd(0xC0);
     lcd_write_data(0x2C);
-    lcd_write_cmd(0xC2);    /* VDV/VRH Enable */
+    lcd_write_cmd(0xC2);
     lcd_write_data(0x01);
-    lcd_write_cmd(0xC3);    /* VRH Set */
+    lcd_write_cmd(0xC3);
     lcd_write_data(0x12);
-    lcd_write_cmd(0xC4);    /* VDV Set */
+    lcd_write_cmd(0xC4);
     lcd_write_data(0x20);
-    lcd_write_cmd(0xC6);    /* 60Hz 刷新率 */
+    lcd_write_cmd(0xC6);
     lcd_write_data(0x0F);
     {
         static const uint8_t pwr[] = { 0xA4, 0xA1 };
         lcd_write_cmd(0xD0);
         lcd_write_data_buf(pwr, sizeof(pwr));
     }
-
-    /*
-     * 绝大多数 2.8 寸 ST7789 IPS/TFT 模组需要关闭或开启反显:
-     * 若实际点亮后黑白反相 (底色变亮白)，把 0x20 改为 0x21 即可。
-     */
-    lcd_write_cmd(0x20);    /* INVOFF (若黑白反相改 0x21 INVON) */
+    lcd_write_cmd(0x20);    /* 若黑白反相改 0x21 */
+#else
+    /* 6B. 1.8寸 ST7735 (160x128) 初始化序列 */
+    {
+        static const uint8_t frmctr1[] = { 0x01, 0x2C, 0x2D };
+        lcd_write_cmd(0xB1);
+        lcd_write_data_buf(frmctr1, sizeof(frmctr1));
+    }
+    {
+        static const uint8_t frmctr2[] = { 0x01, 0x2C, 0x2D };
+        lcd_write_cmd(0xB2);
+        lcd_write_data_buf(frmctr2, sizeof(frmctr2));
+    }
+    {
+        static const uint8_t frmctr3[] = { 0x01, 0x2C, 0x2D, 0x01, 0x2C, 0x2D };
+        lcd_write_cmd(0xB3);
+        lcd_write_data_buf(frmctr3, sizeof(frmctr3));
+    }
+    lcd_write_cmd(0xB4);
+    lcd_write_data(0x07);
+    {
+        static const uint8_t pwctr1[] = { 0xA2, 0x02, 0x84 };
+        lcd_write_cmd(0xC0);
+        lcd_write_data_buf(pwctr1, sizeof(pwctr1));
+    }
+    lcd_write_cmd(0xC1);
+    lcd_write_data(0xC5);
+    {
+        static const uint8_t pwctr3[] = { 0x0A, 0x00 };
+        lcd_write_cmd(0xC2);
+        lcd_write_data_buf(pwctr3, sizeof(pwctr3));
+    }
+    {
+        static const uint8_t pwctr4[] = { 0x8A, 0x2A };
+        lcd_write_cmd(0xC3);
+        lcd_write_data_buf(pwctr4, sizeof(pwctr4));
+    }
+    {
+        static const uint8_t pwctr5[] = { 0x8A, 0xEE };
+        lcd_write_cmd(0xC4);
+        lcd_write_data_buf(pwctr5, sizeof(pwctr5));
+    }
+    lcd_write_cmd(0xC5);
+    lcd_write_data(0x0E);
+    lcd_write_cmd(0x20);
+    lcd_write_cmd(0x36);    /* 160x128 横屏 (若红蓝互换改 0xA8, 倒置改 0x60/0x68) */
+    lcd_write_data(0xA0);
+    lcd_write_cmd(0x3A);
+    lcd_write_data(0x05);
+#endif
 
     lcd_write_cmd(0x13);    /* NORON: 正常显示 */
     delay_ms(10);
@@ -163,10 +202,10 @@ void ST7735_Init(void)
 
 void ST7735_SetWindow(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1)
 {
-    uint16_t xs = x0 + ST7789_XSTART;
-    uint16_t xe = x1 + ST7789_XSTART;
-    uint16_t ys = y0 + ST7789_YSTART;
-    uint16_t ye = y1 + ST7789_YSTART;
+    uint16_t xs = x0 + LCD_XSTART;
+    uint16_t xe = x1 + LCD_XSTART;
+    uint16_t ys = y0 + LCD_YSTART;
+    uint16_t ye = y1 + LCD_YSTART;
 
     const uint8_t col_data[4] = {
         (uint8_t)(xs >> 8), (uint8_t)(xs & 0xFFU),

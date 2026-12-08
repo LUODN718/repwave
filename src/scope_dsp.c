@@ -127,10 +127,10 @@ uint8_t ScopeDSP_SuggestTimebase(float freq_hz)
     }
 
     /*
-     * 屏幕共 320 像素，希望屏幕内显示约 3 个完整周期:
-     * 理想采样率 Fs_ideal ≈ freq_hz * (320 / 3) ≈ 106.7 * freq_hz
+     * 屏幕共 SCOPE_VIEW_WIDTH 像素，希望屏幕内显示约 3 个完整周期:
+     * 理想采样率 Fs_ideal ≈ freq_hz * (SCOPE_VIEW_WIDTH / 3.0f)
      */
-    float ideal_fs = freq_hz * 106.7f;
+    float ideal_fs = freq_hz * ((float)SCOPE_VIEW_WIDTH / 3.0f);
     float best_err = 1e9f;
 
     for (i = 0; i < count; i++) {

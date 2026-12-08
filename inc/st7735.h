@@ -4,9 +4,16 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-/* 2.8寸 ST7789 横屏分辨率 (沿用接口命名以兼容已有工程结构) */
+#include "board_config.h"
+
+/* 自动根据 board_config.h 中选择的屏幕型号设定分辨率 */
+#ifdef LCD_MODEL_28_ST7789
 #define ST7735_WIDTH    320
 #define ST7735_HEIGHT   240
+#else
+#define ST7735_WIDTH    160
+#define ST7735_HEIGHT   128
+#endif
 
 /* 常用 RGB565 颜色定义 */
 #define COLOR_BLACK     0x0000
