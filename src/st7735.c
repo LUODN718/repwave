@@ -8,11 +8,19 @@
 #include "driverlib/ssi.h"
 
 /*
- * 不同批次 1.8 寸 ST7735 模组 (绿标/红标/黑标) 可能存在 1~2 像素边框偏移
- * 若点亮后屏幕边缘有花边，微调下面两个偏移值 (常见为 0/0 或 1/2)
+ * 2.8寸 ST7789 (240x320 原生 -> 320x240 横屏) 标准偏移为 0, 0
+ * 若出现屏幕边缘花边可微调以下偏移
  */
-#define ST7735_XSTART   1
-#define ST7735_YSTART   2
+#define ST7789_XSTART   0
+#define ST7789_YSTART   0
+
+/*
+ * 横屏方向控制 (MADCTL 0x36):
+ *   0x60 = MX=1, MV=1, RGB (标准横屏 320x240)
+ *   若屏幕上下颠倒 180°，改为 0xA0；
+ *   若颜色红蓝通道互换 (黄色变青色)，将低位改为 0x68 或 0xA8 (BGR)。
+ */
+#define ST7789_MADCTL_VAL   0x60
 
 #define CS_LOW()        GPIOPinWrite(LCD_GPIO_BASE, LCD_PIN_CS,  0)
 #define CS_HIGH()       GPIOPinWrite(LCD_GPIO_BASE, LCD_PIN_CS,  LCD_PIN_CS)
@@ -21,7 +29,6 @@
 #define RST_LOW()       GPIOPinWrite(LCD_GPIO_BASE, LCD_PIN_RST, 0)
 #define RST_HIGH()      GPIOPinWrite(LCD_GPIO_BASE, LCD_PIN_RST, LCD_PIN_RST)
 
-/* 约 1ms 阻塞延时 (仅初始化用) */
 static void delay_ms(uint32_t ms)
 {
     SysCtlDelay((SYS_CLK_HZ / 3000UL) * ms);
@@ -89,13 +96,13 @@ void ST7735_Init(void)
     DC_DATA();
     RST_HIGH();
 
-    /* 4. 配置 SSI0: Motorola SPI Mode 0, 主机模式, 16MHz, 8-bit 数据 */
+    /* 4. 配置 SSI0: Motorola SPI Mode 0, 主机模式, 12MHz, 8-bit */
     SSIDisable(LCD_SSI_BASE);
     SSIConfigSetExpClk(LCD_SSI_BASE, SYS_CLK_HZ, SSI_FRF_MOTO_MODE_0,
                        SSI_MODE_MASTER, LCD_SPI_BITRATE, 8);
     SSIEnable(LCD_SSI_BASE);
 
-    /* 5. 硬件复位 + 软件复位 ST7735 */
+    /* 5. 硬件复位 + 软件复位 ST7789 */
     RST_LOW();
     delay_ms(50);
     RST_HIGH();
@@ -104,92 +111,71 @@ void ST7735_Init(void)
     lcd_write_cmd(0x01);    /* SWRESET: 软件复位 */
     delay_ms(150);
 
-    /* 6. ST7735R/S 标准初始化序列 */
     lcd_write_cmd(0x11);    /* SLPOUT: 退出休眠 */
-    delay_ms(150);
+    delay_ms(120);
 
-    /* 帧率控制 (正常模式) */
-    {
-        static const uint8_t frmctr1[] = { 0x01, 0x2C, 0x2D };
-        lcd_write_cmd(0xB1);
-        lcd_write_data_buf(frmctr1, sizeof(frmctr1));
-    }
-    {
-        static const uint8_t frmctr2[] = { 0x01, 0x2C, 0x2D };
-        lcd_write_cmd(0xB2);
-        lcd_write_data_buf(frmctr2, sizeof(frmctr2));
-    }
-    {
-        static const uint8_t frmctr3[] = { 0x01, 0x2C, 0x2D, 0x01, 0x2C, 0x2D };
-        lcd_write_cmd(0xB3);
-        lcd_write_data_buf(frmctr3, sizeof(frmctr3));
-    }
-
-    lcd_write_cmd(0xB4);    /* 反显控制 */
-    lcd_write_data(0x07);
-
-    /* 电源控制 */
-    {
-        static const uint8_t pwctr1[] = { 0xA2, 0x02, 0x84 };
-        lcd_write_cmd(0xC0);
-        lcd_write_data_buf(pwctr1, sizeof(pwctr1));
-    }
-    lcd_write_cmd(0xC1);
-    lcd_write_data(0xC5);
-    {
-        static const uint8_t pwctr3[] = { 0x0A, 0x00 };
-        lcd_write_cmd(0xC2);
-        lcd_write_data_buf(pwctr3, sizeof(pwctr3));
-    }
-    {
-        static const uint8_t pwctr4[] = { 0x8A, 0x2A };
-        lcd_write_cmd(0xC3);
-        lcd_write_data_buf(pwctr4, sizeof(pwctr4));
-    }
-    {
-        static const uint8_t pwctr5[] = { 0x8A, 0xEE };
-        lcd_write_cmd(0xC4);
-        lcd_write_data_buf(pwctr5, sizeof(pwctr5));
-    }
-    lcd_write_cmd(0xC5);    /* VCOM */
-    lcd_write_data(0x0E);
-
-    lcd_write_cmd(0x20);    /* INVOFF: 关闭颜色反相 */
-
-    /*
-     * MADCTL 扫描方向控制 (横屏 160x128):
-     * 0xA0 = MY=1, MX=0, MV=1, RGB顺序
-     * 若发现红蓝通道互换 (黄色变青色)，改为 0xA8 (BGR 顺序)；
-     * 若画面上下颠倒 180°，改为 0x60 或 0x68。
-     */
-    lcd_write_cmd(0x36);
-    lcd_write_data(0xA0);
+    /* 6. ST7789 核心配置 */
+    lcd_write_cmd(0x36);    /* MADCTL: 320x240 横屏扫描方向 */
+    lcd_write_data(ST7789_MADCTL_VAL);
 
     lcd_write_cmd(0x3A);    /* COLMOD: 16-bit RGB565 */
-    lcd_write_data(0x05);
+    lcd_write_data(0x55);
 
-    lcd_write_cmd(0x13);    /* NORON: 正常显示模式 */
+    /* 帧率与电源时序优化 (ST7789 典型值) */
+    {
+        static const uint8_t porch[] = { 0x0C, 0x0C, 0x00, 0x33, 0x33 };
+        lcd_write_cmd(0xB2);
+        lcd_write_data_buf(porch, sizeof(porch));
+    }
+    lcd_write_cmd(0xB7);    /* Gate Control */
+    lcd_write_data(0x35);
+    lcd_write_cmd(0xBB);    /* VCOM */
+    lcd_write_data(0x19);
+    lcd_write_cmd(0xC0);    /* LCM Control */
+    lcd_write_data(0x2C);
+    lcd_write_cmd(0xC2);    /* VDV/VRH Enable */
+    lcd_write_data(0x01);
+    lcd_write_cmd(0xC3);    /* VRH Set */
+    lcd_write_data(0x12);
+    lcd_write_cmd(0xC4);    /* VDV Set */
+    lcd_write_data(0x20);
+    lcd_write_cmd(0xC6);    /* 60Hz 刷新率 */
+    lcd_write_data(0x0F);
+    {
+        static const uint8_t pwr[] = { 0xA4, 0xA1 };
+        lcd_write_cmd(0xD0);
+        lcd_write_data_buf(pwr, sizeof(pwr));
+    }
+
+    /*
+     * 绝大多数 2.8 寸 ST7789 IPS/TFT 模组需要关闭或开启反显:
+     * 若实际点亮后黑白反相 (底色变亮白)，把 0x20 改为 0x21 即可。
+     */
+    lcd_write_cmd(0x20);    /* INVOFF (若黑白反相改 0x21 INVON) */
+
+    lcd_write_cmd(0x13);    /* NORON: 正常显示 */
     delay_ms(10);
     lcd_write_cmd(0x29);    /* DISPON: 开启显示 */
-    delay_ms(50);
+    delay_ms(30);
 
     ST7735_FillScreen(COLOR_BLACK);
 }
 
-void ST7735_SetWindow(uint8_t x0, uint8_t y0, uint8_t x1, uint8_t y1)
+void ST7735_SetWindow(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1)
 {
-    uint8_t col_data[4];
-    uint8_t row_data[4];
+    uint16_t xs = x0 + ST7789_XSTART;
+    uint16_t xe = x1 + ST7789_XSTART;
+    uint16_t ys = y0 + ST7789_YSTART;
+    uint16_t ye = y1 + ST7789_YSTART;
 
-    col_data[0] = 0x00;
-    col_data[1] = (uint8_t)(x0 + ST7735_XSTART);
-    col_data[2] = 0x00;
-    col_data[3] = (uint8_t)(x1 + ST7735_XSTART);
-
-    row_data[0] = 0x00;
-    row_data[1] = (uint8_t)(y0 + ST7735_YSTART);
-    row_data[2] = 0x00;
-    row_data[3] = (uint8_t)(y1 + ST7735_YSTART);
+    const uint8_t col_data[4] = {
+        (uint8_t)(xs >> 8), (uint8_t)(xs & 0xFFU),
+        (uint8_t)(xe >> 8), (uint8_t)(xe & 0xFFU)
+    };
+    const uint8_t row_data[4] = {
+        (uint8_t)(ys >> 8), (uint8_t)(ys & 0xFFU),
+        (uint8_t)(ye >> 8), (uint8_t)(ye & 0xFFU)
+    };
 
     lcd_write_cmd(0x2A);    /* CASET */
     lcd_write_data_buf(col_data, 4);
@@ -215,7 +201,7 @@ void ST7735_PushPixels(const uint16_t *pixels, uint32_t count)
     CS_HIGH();
 }
 
-void ST7735_FillRect(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t color)
+void ST7735_FillRect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color)
 {
     uint32_t total;
     uint8_t hi = (uint8_t)(color >> 8);
@@ -224,10 +210,10 @@ void ST7735_FillRect(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t color)
     if (x >= ST7735_WIDTH || y >= ST7735_HEIGHT || w == 0 || h == 0) {
         return;
     }
-    if ((uint16_t)x + w > ST7735_WIDTH)  w = (uint8_t)(ST7735_WIDTH - x);
-    if ((uint16_t)y + h > ST7735_HEIGHT) h = (uint8_t)(ST7735_HEIGHT - y);
+    if ((uint32_t)x + w > ST7735_WIDTH)  w = (uint16_t)(ST7735_WIDTH - x);
+    if ((uint32_t)y + h > ST7735_HEIGHT) h = (uint16_t)(ST7735_HEIGHT - y);
 
-    ST7735_SetWindow(x, y, (uint8_t)(x + w - 1), (uint8_t)(y + h - 1));
+    ST7735_SetWindow(x, y, (uint16_t)(x + w - 1U), (uint16_t)(y + h - 1U));
     total = (uint32_t)w * (uint32_t)h;
 
     spi_wait_idle();
@@ -246,14 +232,14 @@ void ST7735_FillScreen(uint16_t color)
     ST7735_FillRect(0, 0, ST7735_WIDTH, ST7735_HEIGHT, color);
 }
 
-void ST7735_DrawPixel(uint8_t x, uint8_t y, uint16_t color)
+void ST7735_DrawPixel(uint16_t x, uint16_t y, uint16_t color)
 {
     if (x >= ST7735_WIDTH || y >= ST7735_HEIGHT) return;
     ST7735_SetWindow(x, y, x, y);
     ST7735_PushPixels(&color, 1);
 }
 
-void ST7735_DrawHLine(uint8_t x, uint8_t y, uint8_t w, uint16_t color)
+void ST7735_DrawHLine(uint16_t x, uint16_t y, uint16_t w, uint16_t color)
 {
     ST7735_FillRect(x, y, w, 1, color);
 }
@@ -312,31 +298,53 @@ static const uint8_t g_font5x7[95][5] = {
     {0x10,0x08,0x08,0x10,0x08}  /* ~ */
 };
 
-void ST7735_DrawChar(uint8_t x, uint8_t y, char ch, uint16_t fg, uint16_t bg)
+void ST7735_DrawCharScaled(uint16_t x, uint16_t y, char ch, uint16_t fg, uint16_t bg, uint8_t scale)
 {
-    uint16_t buf[6 * 8];
+    uint16_t buf[12 * 16]; /* 最多支持 scale = 2 (12x16) */
     uint8_t row, col;
 
-    if (x + 6 > ST7735_WIDTH || y + 8 > ST7735_HEIGHT) return;
+    if (scale < 1U) scale = 1U;
+    if (scale > 2U) scale = 2U;
+
+    uint16_t cw = (uint16_t)(6U * scale);
+    uint16_t ch_h = (uint16_t)(8U * scale);
+
+    if ((uint32_t)x + cw > ST7735_WIDTH || (uint32_t)y + ch_h > ST7735_HEIGHT) return;
     if (ch < 0x20 || ch > 0x7E) ch = '?';
 
     const uint8_t *glyph = g_font5x7[(uint8_t)(ch - 0x20)];
 
-    for (row = 0; row < 8; row++) {
-        for (col = 0; col < 6; col++) {
-            bool on = (col < 5 && row < 7) && ((glyph[col] >> row) & 0x01U);
-            buf[row * 6 + col] = on ? fg : bg;
+    for (row = 0; row < ch_h; row++) {
+        uint8_t src_r = row / scale;
+        for (col = 0; col < cw; col++) {
+            uint8_t src_c = col / scale;
+            bool on = (src_c < 5U && src_r < 7U) && ((glyph[src_c] >> src_r) & 0x01U);
+            buf[(uint16_t)row * cw + col] = on ? fg : bg;
         }
     }
 
-    ST7735_SetWindow(x, y, (uint8_t)(x + 5), (uint8_t)(y + 7));
-    ST7735_PushPixels(buf, 6 * 8);
+    ST7735_SetWindow(x, y, (uint16_t)(x + cw - 1U), (uint16_t)(y + ch_h - 1U));
+    ST7735_PushPixels(buf, (uint32_t)cw * (uint32_t)ch_h);
 }
 
-void ST7735_DrawString(uint8_t x, uint8_t y, const char *str, uint16_t fg, uint16_t bg)
+void ST7735_DrawStringScaled(uint16_t x, uint16_t y, const char *str, uint16_t fg, uint16_t bg, uint8_t scale)
 {
-    while (*str && (uint16_t)x + 6 <= ST7735_WIDTH) {
-        ST7735_DrawChar(x, y, *str++, fg, bg);
-        x = (uint8_t)(x + 6);
+    if (scale < 1U) scale = 1U;
+    if (scale > 2U) scale = 2U;
+    uint16_t step = (uint16_t)(6U * scale);
+
+    while (*str && (uint32_t)x + step <= ST7735_WIDTH) {
+        ST7735_DrawCharScaled(x, y, *str++, fg, bg, scale);
+        x = (uint16_t)(x + step);
     }
+}
+
+void ST7735_DrawChar(uint16_t x, uint16_t y, char ch, uint16_t fg, uint16_t bg)
+{
+    ST7735_DrawCharScaled(x, y, ch, fg, bg, 1U);
+}
+
+void ST7735_DrawString(uint16_t x, uint16_t y, const char *str, uint16_t fg, uint16_t bg)
+{
+    ST7735_DrawStringScaled(x, y, str, fg, bg, 1U);
 }

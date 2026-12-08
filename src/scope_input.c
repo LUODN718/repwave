@@ -8,10 +8,13 @@
 #include "driverlib/gpio.h"
 
 #define DEBOUNCE_MS         20U     /* 20ms 按键消抖 */
-#define LONG_PRESS_MS       600U    /* 600ms 判定为长按 */
+#define LONG_PRESS_MS       700U    /* 700ms 判定为长按 */
+#define BTN_QUEUE_SIZE      8U      /* 8 深度环形按键队列，刷屏期间不丢按键 */
 
-static volatile ScopeButton_t g_pending_btn = BTN_NONE;
-static volatile int8_t        g_enc_delta   = 0;
+static volatile ScopeButton_t g_btn_queue[BTN_QUEUE_SIZE];
+static volatile uint8_t       g_q_head = 0;
+static volatile uint8_t       g_q_tail = 0;
+static volatile int8_t        g_enc_delta = 0;
 
 /* 3 路按键状态机: [0]=SW1(PF4), [1]=SW2(PF0), [2]=ENC_C(PC6) */
 typedef struct {
@@ -37,7 +40,7 @@ void ScopeInput_Init(void)
 {
     uint32_t enc_pins;
 
-    /* 1. 使能 Port F 时钟 (包含板载按键 SW1/SW2 以及 RGB LED) */
+    /* 1. 使能 Port F 时钟 (板载按键 SW1/SW2 + RGB LED) */
     SysCtlPeripheralEnable(KEY_GPIO_PERIPH);
     while (!SysCtlPeripheralReady(KEY_GPIO_PERIPH)) {}
 
@@ -46,12 +49,10 @@ void ScopeInput_Init(void)
     HWREG(KEY_GPIO_BASE + GPIO_O_CR)  |= KEY_PIN_SW2;
     HWREG(KEY_GPIO_BASE + GPIO_O_LOCK) = 0;
 
-    /* 配置 SW1 (PF4) 和 SW2 (PF0) 为内部上拉输入 (按下为低电平) */
     GPIOPinTypeGPIOInput(KEY_GPIO_BASE, KEY_ALL_PINS);
     GPIOPadConfigSet(KEY_GPIO_BASE, KEY_ALL_PINS,
                      GPIO_STRENGTH_2MA, GPIO_PIN_TYPE_STD_WPU);
 
-    /* 配置板载 RGB LED (PF1 红, PF2 蓝, PF3 绿) 为输出 */
     GPIOPinTypeGPIOOutput(LED_GPIO_BASE, LED_PIN_RED | LED_PIN_BLUE | LED_PIN_GREEN);
     GPIOPinWrite(LED_GPIO_BASE, LED_PIN_RED | LED_PIN_BLUE | LED_PIN_GREEN, 0);
 
@@ -69,11 +70,18 @@ void ScopeInput_Init(void)
 
 static void push_button_event(ScopeButton_t evt)
 {
-    if (evt != BTN_NONE && g_pending_btn == BTN_NONE) {
-        g_pending_btn = evt;
+    uint8_t next_head = (uint8_t)((g_q_head + 1U) % BTN_QUEUE_SIZE);
+    if (evt != BTN_NONE && next_head != g_q_tail) {
+        g_btn_queue[g_q_head] = evt;
+        g_q_head = next_head;
     }
 }
 
+/*
+ * 通用按键扫描:
+ *   若 long_evt == BTN_NONE (如 SW1)，按下瞬间即触发 short_evt，响应最干脆零延迟；
+ *   若设置了 long_evt (如 SW2 / 旋钮 C)，长按满 700ms 触发 long_evt，松手时若未满则触发 short_evt
+ */
 static void update_key(uint8_t slot,
                        bool pressed_now,
                        ScopeButton_t short_evt,
@@ -87,12 +95,13 @@ static void update_key(uint8_t slot,
             k->debounce_cnt = 0;
 
             if (pressed_now) {
-                /* 刚确认按下 */
                 k->hold_ms    = 0;
                 k->long_fired = false;
+                if (long_evt == BTN_NONE) {
+                    push_button_event(short_evt);
+                }
             } else {
-                /* 松开时若未触发过长按，则触发短按 */
-                if (!k->long_fired) {
+                if (long_evt != BTN_NONE && !k->long_fired) {
                     push_button_event(short_evt);
                 }
                 k->hold_ms    = 0;
@@ -117,10 +126,10 @@ void ScopeInput_Tick1ms(void)
     uint8_t curr_ab, idx;
     int8_t step;
 
-    /* 1. 扫描板载 SW1(PF4), SW2(PF0) 与旋钮按压键 C(PC6) */
-    update_key(0, (pf & KEY_PIN_SW1) == 0, BTN_SW1_SHORT, BTN_SW1_LONG);
+    /* 1. 扫描 SW1(按下即切 RUN/HOLD)、SW2(短按 AUTO / 长按切边沿)、旋钮 C(短按切项 / 长按切模式) */
+    update_key(0, (pf & KEY_PIN_SW1) == 0, BTN_SW1_PRESS, BTN_NONE);
     update_key(1, (pf & KEY_PIN_SW2) == 0, BTN_SW2_SHORT, BTN_SW2_LONG);
-    update_key(2, (pc & ENC_PIN_C)   == 0, BTN_ENC_SW,    BTN_NONE);
+    update_key(2, (pc & ENC_PIN_C)   == 0, BTN_ENC_SHORT, BTN_ENC_LONG);
 
     /* 2. 旋钮 A(PC4) / B(PC5) 正交解码 */
     curr_ab = ((pc & ENC_PIN_A) ? 2U : 0U) |
@@ -143,8 +152,11 @@ void ScopeInput_Tick1ms(void)
 
 ScopeButton_t ScopeInput_PopButton(void)
 {
-    ScopeButton_t btn = g_pending_btn;
-    g_pending_btn = BTN_NONE;
+    ScopeButton_t btn = BTN_NONE;
+    if (g_q_tail != g_q_head) {
+        btn = g_btn_queue[g_q_tail];
+        g_q_tail = (uint8_t)((g_q_tail + 1U) % BTN_QUEUE_SIZE);
+    }
     return btn;
 }
 

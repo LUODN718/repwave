@@ -11,7 +11,7 @@
 #define ADC_VREF_VOLTS          3.30f       /* 参考电压 3.3V */
 #define ADC_MAX_COUNT           4095.0f     /* 12-bit ADC 满量程 */
 #define SCOPE_BUF_LEN           512         /* 单次 DMA 采样点数 (<= 1024) */
-#define SCOPE_VIEW_WIDTH        160         /* 横屏宽度 (像素) */
+#define SCOPE_VIEW_WIDTH        320         /* 2.8寸 ST7789 横屏宽度 (像素) */
 
 /* =========================================================================
  * 1. 模拟输入 (待测电压 0~3.3V -> PE3)
@@ -24,7 +24,7 @@
 #define SCOPE_ADC_CHANNEL       ADC_CTL_CH0
 
 /* =========================================================================
- * 2. 1.8寸 ST7735 TFT LCD (160x128 横屏, 使用 SSI0 硬件 SPI)
+ * 2. 2.8寸 ST7789 TFT LCD (320x240 横屏, 使用 SSI0 硬件 SPI)
  *    PA2 -> SCK (SCL)
  *    PA5 -> MOSI (SDA)
  *    PA3 -> CS  (软件控制)
@@ -34,7 +34,7 @@
  * ========================================================================= */
 #define LCD_SSI_PERIPH          SYSCTL_PERIPH_SSI0
 #define LCD_SSI_BASE            SSI0_BASE
-#define LCD_SPI_BITRATE         8000000UL       /* 8 MHz 稳健刷屏 (ST7735 上限 ~15MHz) */
+#define LCD_SPI_BITRATE         12000000UL      /* 12 MHz 高速稳健刷屏 */
 
 #define LCD_GPIO_PERIPH         SYSCTL_PERIPH_GPIOA
 #define LCD_GPIO_BASE           GPIO_PORTA_BASE
@@ -46,8 +46,8 @@
 
 /* =========================================================================
  * 3. 板载双按键 (LaunchPad 自带 SW1 / SW2, 低电平有效, 内部上拉)
- *    SW1 (PF4): 短按 = RUN/HOLD 暂停切换, 长按(0.6s) = 一键 AUTO
- *    SW2 (PF0): 短按 = MENU 切换旋钮调节项, 长按(0.6s) = 切换触发沿(^/v)
+ *    SW1 (PF4): 按下即切换 RUN / HOLD (无长按，反应极快且不误触)
+ *    SW2 (PF0): 短按 = 一键 AUTO; 长按(0.7s) = 切换触发沿(示波器) / 刻度(FFT)
  *    注意: PF0 默认被 NMI 锁定，初始化代码中已自动解锁
  * ========================================================================= */
 #define KEY_GPIO_PERIPH         SYSCTL_PERIPH_GPIOF
@@ -62,8 +62,7 @@
  *    GND -> GND
  *    A   -> PC4 (编码器 A 相)
  *    B   -> PC5 (编码器 B 相)
- *    C   -> PC6 (编码器按压开关 SW, 短按同 MENU 切换旋钮调节项)
- *    说明: 选用 PC4~PC6 连续 3 脚，避开 PC0~PC3(JTAG) 且无 R9/R10 短接冲突
+ *    C   -> PC6 (短按: 切换旋钮调节项/刻度; 长按0.7s: 切换 SCOPE <-> FFT 模式)
  * ========================================================================= */
 #define ENC_GPIO_PERIPH         SYSCTL_PERIPH_GPIOC
 #define ENC_GPIO_BASE           GPIO_PORTC_BASE
