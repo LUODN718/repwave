@@ -9,8 +9,8 @@
  *   LCD_MODEL_18_ST7735 : 1.8寸 ST7735 (160x128 横屏) <-- 当前测试版默认
  *   LCD_MODEL_28_ST7789 : 2.8寸 ST7789 (320x240 横屏)
  * ========================================================================= */
-#define LCD_MODEL_18_ST7735
-/* #define LCD_MODEL_28_ST7789 */
+/* #define LCD_MODEL_18_ST7735 */
+#define LCD_MODEL_28_ST7789
 
 /* =========================================================================
  * 系统主频与采样配置 (TM4C123GH6PM @ 80 MHz)
@@ -18,7 +18,7 @@
 #define SYS_CLK_HZ              80000000UL
 #define ADC_VREF_VOLTS          3.30f       /* 参考电压 3.3V */
 #define ADC_MAX_COUNT           4095.0f     /* 12-bit ADC 满量程 */
-#define SCOPE_BUF_LEN           512         /* 单次 DMA 采样点数 (<= 1024) */
+#define SCOPE_BUF_LEN           1024        /* 单次 DMA 采样点数 (<= 1024，适配 320px 宽屏) */
 #ifdef LCD_MODEL_28_ST7789
 #define SCOPE_VIEW_WIDTH        320         /* 2.8寸横屏宽度 */
 #else
@@ -73,20 +73,24 @@
 #define KEY_ALL_PINS            (KEY_PIN_SW1 | KEY_PIN_SW2)
 
 /* =========================================================================
- * 4. 旋钮编码器模块 (丝印: B / C / A / GND / VCC)
- *    VCC -> +3.3V (切勿接 5V)
- *    GND -> GND
- *    A   -> PC4 (编码器 A 相)
- *    B   -> PC5 (编码器 B 相)
- *    C   -> PC6 (短按: 切换旋钮调节项/刻度; 长按0.7s: 切换 SCOPE <-> FFT 模式)
+ * 4. EC11 旋钮编码器模块 (3P: A / C(GND) / B; 2P: VCC / GND; 20脉冲/圈)
+ *    VCC -> +3.3V (建议与 1.8 寸屏共用面包板 3.3V 排)
+ *    GND -> GND   (建议与 1.8 寸屏共用面包板 GND 排)
+ *    A   -> PE1 (纯 GPIO，避开 PB0/PB1 USB 引脚，硬件双边沿中断解码)
+ *    B   -> PE2 (纯 GPIO，硬件双边沿中断解码)
+ *    C   -> PE4 (若仍插在 PE4，自动推挽输出低电平 0V 当公共端 GND)
  * ========================================================================= */
-#define ENC_GPIO_PERIPH         SYSCTL_PERIPH_GPIOC
-#define ENC_GPIO_BASE           GPIO_PORTC_BASE
-#define ENC_PIN_A               GPIO_PIN_4      /* PC4 -> 旋钮 A */
-#define ENC_PIN_B               GPIO_PIN_5      /* PC5 -> 旋钮 B */
-#define ENC_PIN_C               GPIO_PIN_6      /* PC6 -> 旋钮 C (按压键) */
-#define ENC_ALL_PINS            (ENC_PIN_A | ENC_PIN_B | ENC_PIN_C)
-#define ENC_STEPS_PER_DETENT    4               /* 每拧一格脉冲数 (若拧两格才动改为 2) */
+#define ENC_GPIO_PERIPH         SYSCTL_PERIPH_GPIOE
+#define ENC_GPIO_BASE           GPIO_PORTE_BASE
+#define ENC_GPIO_INT            INT_GPIOE
+#define ENC_PIN_A               GPIO_PIN_1      /* PE1 -> 旋钮 A */
+#define ENC_PIN_B               GPIO_PIN_2      /* PE2 -> 旋钮 B */
+#define ENC_AB_PINS             (ENC_PIN_A | ENC_PIN_B)
+
+#define ENC_SW_GPIO_PERIPH      SYSCTL_PERIPH_GPIOE
+#define ENC_SW_GPIO_BASE        GPIO_PORTE_BASE
+#define ENC_PIN_C               GPIO_PIN_4      /* PE4 -> 旋钮 C/COM 公共端，输出低 */
+#define ENC_STEPS_PER_DETENT    4               /* 20 脉冲/圈 (图3): 每卡位 4 边沿 */
 
 /* =========================================================================
  * 5. 状态指示 LED (板载 RGB LED, PF3 绿灯可并联引出至外壳)

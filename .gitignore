@@ -3,7 +3,7 @@
 
 # ARM-GCC build outputs & local TivaWare checkout
 build/
-tivaware/
+/tivaware/
 
 # Keil MDK build outputs & user files
 Objects/
@@ -31,3 +31,5 @@ RTE/
 *.uvoptx
 *.uvopt
 *.bak
+
+!MiniScope.uvoptx
