@@ -79,7 +79,8 @@ $(BUILD_DIR)/%.o: %.c
 
 flash: $(BUILD_DIR)/$(TARGET).elf
 	$(OPENOCD) -f board/ti_ek-tm4c123gxl.cfg \
-		-c "program $(BUILD_DIR)/$(TARGET).elf verify reset exit"
+		-c "reset_config none" \
+		-c "init; reset halt; flash write_image erase $(BUILD_DIR)/$(TARGET).elf; reset run; shutdown"
 
 clean:
 	rm -rf $(BUILD_DIR)
