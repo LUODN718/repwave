@@ -233,9 +233,7 @@ int main(void)
 
         if (state.app_mode == APP_MODE_PWM) {
             if (pwm_ui_dirty) {
-                ScopeUI_DrawTopBar(&state);
-    ScopeUI_DrawBottomBar(&meas, &state);
-    ScopeADC_StartCapture();
+                ScopeUI_DrawPWMScreen(&state);
                 pwm_ui_dirty = false;
                 last_enc_ui_ms = 0;
             }
