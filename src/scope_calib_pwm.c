@@ -31,14 +31,27 @@ void ScopeCalibPWM_Init(uint32_t freq_hz)
     PWMGenEnable(CALIB_PWM_BASE, PWM_GEN_1);
 }
 
-void ScopeCalibPWM_SetFreq(uint32_t freq_hz)
+void ScopeCalibPWM_SetFreqDuty(uint32_t freq_hz, uint8_t duty_pct)
 {
+    uint32_t period;
+    uint32_t pulse;
     if (freq_hz < 50UL)    freq_hz = 50UL;
     if (freq_hz > 50000UL) freq_hz = 50000UL;
+    if (duty_pct < 5U)     duty_pct = 5U;
+    if (duty_pct > 95U)    duty_pct = 95U;
 
-    uint32_t period = (PWM_CLK_HZ / freq_hz) - 1UL;
+    period = (PWM_CLK_HZ / freq_hz) - 1UL;
+    pulse  = ((period + 1UL) * (uint32_t)duty_pct) / 100UL;
+    if (pulse < 1UL)       pulse = 1UL;
+    if (pulse >= period)   pulse = period - 1UL;
+
     PWMGenPeriodSet(CALIB_PWM_BASE, PWM_GEN_1, period);
-    PWMPulseWidthSet(CALIB_PWM_BASE, PWM_OUT_2, period / 2UL);  /* 50% 占空比 */
+    PWMPulseWidthSet(CALIB_PWM_BASE, PWM_OUT_2, pulse);
+}
+
+void ScopeCalibPWM_SetFreq(uint32_t freq_hz)
+{
+    ScopeCalibPWM_SetFreqDuty(freq_hz, 50U);
 }
 
 void ScopeUART_Init(void)

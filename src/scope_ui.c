@@ -253,128 +253,85 @@ void ScopeUI_DrawBottomBar(const ScopeMeasure_t *meas, const ScopeState_t *state
 }
 
 /* =========================================================================
- * 模式 2: 256 点 FFT 频谱分析仪 UI
+ * 模式 2: PB4 可调 PWM 信号发生器 UI (SW2 短按一键切换)
  * ========================================================================= */
-void ScopeUI_DrawFFTTopBar(const ScopeState_t *state)
+void ScopeUI_DrawPWMScreen(const ScopeState_t *state)
 {
-    char text[24];
-    const ScopeTimebase_t *tb = ScopeADC_GetTimebaseInfo(state->timebase_idx);
-    uint32_t span_hz = tb->sample_hz / 2UL;
+    char text[28];
+    uint16_t bar_w, fill_w;
 
+    if (!state) return;
+
+    /* 1. 顶栏 */
     ST7735_FillRect(0, 0, ST7735_WIDTH, TOP_BAR_H - 1, COLOR_BAR_BG);
+    ST7735_DrawHLine(0, WAVE_Y_TOP - 1, ST7735_WIDTH, COLOR_AXIS);
+
+    /* 2. 中间工作区 */
+    ST7735_FillRect(0, WAVE_Y_TOP, ST7735_WIDTH, WAVE_HEIGHT, COLOR_DARK_BG);
+
+    /* 3. 底栏 */
+    ST7735_DrawHLine(0, BOT_BAR_Y, ST7735_WIDTH, COLOR_AXIS);
+    ST7735_FillRect(0, BOT_BAR_Y + 1, ST7735_WIDTH, BOT_BAR_H - 1, COLOR_BAR_BG);
 
 #ifdef LCD_MODEL_28_ST7789
-    ST7735_DrawStringScaled(4, 4, "FFT", COLOR_CYAN, COLOR_BAR_BG, 2U);
+    ST7735_DrawStringScaled(6, 4, "PWM GEN", COLOR_CYAN, COLOR_BAR_BG, 2U);
+    ST7735_DrawStringScaled(210, 4, "PB4 OUT", COLOR_GREEN, COLOR_BAR_BG, 2U);
 
-    if (span_hz >= 1000UL) {
-        snprintf(text, sizeof(text), "0-%lukHz ", (unsigned long)(span_hz / 1000UL));
-    } else {
-        snprintf(text, sizeof(text), "0-%luHz ", (unsigned long)span_hz);
+    snprintf(text, sizeof(text), "F:%5luHz", (unsigned long)state->pwm_freq_hz);
+    ST7735_DrawStringScaled(24, 48, text,
+                            !state->pwm_edit_duty ? COLOR_BLACK : COLOR_WAVE_YEL,
+                            !state->pwm_edit_duty ? COLOR_CYAN  : COLOR_DARK_BG, 2U);
+
+    snprintf(text, sizeof(text), "D:  %3u%% ", (unsigned)state->pwm_duty_pct);
+    ST7735_DrawStringScaled(24, 88, text,
+                            state->pwm_edit_duty ? COLOR_BLACK : COLOR_WHITE,
+                            state->pwm_edit_duty ? COLOR_CYAN  : COLOR_DARK_BG, 2U);
+
+    bar_w = 272U;
+    fill_w = (uint16_t)((bar_w * (uint32_t)state->pwm_duty_pct) / 100UL);
+    ST7735_FillRect(24, 134, bar_w, 18, COLOR_GRID);
+    if (fill_w > 0U) {
+        ST7735_FillRect(24, 134, fill_w, 18, COLOR_WAVE_YEL);
     }
-    ST7735_DrawStringScaled(48, 4, text, COLOR_BLACK, COLOR_CYAN, 2U);
 
-    ST7735_DrawStringScaled(174, 4, state->fft_db_scale ? " dB" : "LIN",
-                            COLOR_WAVE_YEL, COLOR_BAR_BG, 2U);
-
-    ST7735_DrawStringScaled(266, 4, state->is_running ? "RUN " : "HOLD",
-                            state->is_running ? COLOR_GREEN : COLOR_RED, COLOR_BAR_BG, 2U);
+    ST7735_DrawString(16, BOT_BAR_Y + 12,
+                      "SW1:F/D  SW2:SCOPE  Hold SW2:1kHz/50%",
+                      COLOR_WHITE, COLOR_BAR_BG);
 #else
-    ST7735_DrawString(2, 4, "FFT", COLOR_CYAN, COLOR_BAR_BG);
+    ST7735_DrawString(4, 4, "PWM GEN", COLOR_CYAN, COLOR_BAR_BG);
+    ST7735_DrawString(104, 4, "PB4 OUT", COLOR_GREEN, COLOR_BAR_BG);
 
-    if (span_hz >= 1000UL) {
-        snprintf(text, sizeof(text), "0-%lukHz ", (unsigned long)(span_hz / 1000UL));
-    } else {
-        snprintf(text, sizeof(text), "0-%luHz ", (unsigned long)span_hz);
+    snprintf(text, sizeof(text), "F:%5luHz", (unsigned long)state->pwm_freq_hz);
+    ST7735_DrawStringScaled(8, 26, text,
+                            !state->pwm_edit_duty ? COLOR_BLACK : COLOR_WAVE_YEL,
+                            !state->pwm_edit_duty ? COLOR_CYAN  : COLOR_DARK_BG, 2U);
+
+    snprintf(text, sizeof(text), "D:  %3u%% ", (unsigned)state->pwm_duty_pct);
+    ST7735_DrawStringScaled(8, 52, text,
+                            state->pwm_edit_duty ? COLOR_BLACK : COLOR_WHITE,
+                            state->pwm_edit_duty ? COLOR_CYAN  : COLOR_DARK_BG, 2U);
+
+    /* 占空比可视化进度条 */
+    bar_w = 140U;
+    fill_w = (uint16_t)((bar_w * (uint32_t)state->pwm_duty_pct) / 100UL);
+    ST7735_FillRect(10, 78, bar_w, 10, COLOR_GRID);
+    if (fill_w > 0U) {
+        ST7735_FillRect(10, 78, fill_w, 10, COLOR_WAVE_YEL);
     }
-    ST7735_DrawString(26, 4, text, COLOR_BLACK, COLOR_CYAN);
 
-    ST7735_DrawString(96, 4, state->fft_db_scale ? " dB" : "LIN", COLOR_WAVE_YEL, COLOR_BAR_BG);
-
-    ST7735_DrawString(132, 4, state->is_running ? "RUN " : "HOLD",
-                      state->is_running ? COLOR_GREEN : COLOR_RED, COLOR_BAR_BG);
+    ST7735_DrawString(10, 96, "SW1:F/D  SW2:SCOPE", COLOR_GRAY_TXT, COLOR_DARK_BG);
+    ST7735_DrawString(4, BOT_BAR_Y + 4, "E1:- E2:-  E:0       ", COLOR_WHITE, COLOR_BAR_BG);
 #endif
 }
 
-void ScopeUI_DrawFFTSpectrum(const ScopeFFTResult_t *fft)
+void ScopeUI_DrawPWMEncStatus(uint8_t a, uint8_t b, uint32_t edges)
 {
-    uint16_t x, y;
-    uint16_t peak_x = 0xFFFF;
-
-    if (!fft) return;
-
-    if (fft->peak_bin >= 1U && fft->peak_bin < SCOPE_FFT_BINS) {
-        peak_x = (uint16_t)(((uint32_t)(fft->peak_bin - 1U) * (ST7735_WIDTH - 1U)) / (SCOPE_FFT_BINS - 2U));
-    }
-
-    for (x = 0; x < ST7735_WIDTH; x++) {
-        uint16_t bin = 1U + (uint16_t)(((uint32_t)x * (SCOPE_FFT_BINS - 2U)) / (ST7735_WIDTH - 1U));
-        float mag = fft->mag_norm[bin];
-        uint16_t bar_h = (uint16_t)(mag * (float)(WAVE_HEIGHT - 6) + 0.5f);
-        uint16_t top_y = (bar_h < WAVE_HEIGHT) ? (uint16_t)(WAVE_HEIGHT - 1U - bar_h) : 0U;
-
-        bool is_vgrid = ((x % GRID_STEP_X) == 0);
-        bool is_peak_col = (peak_x != 0xFFFF && (x + 1 >= peak_x && x <= peak_x + 1));
-
-        for (y = 0; y < WAVE_HEIGHT; y++) {
-            bool is_hgrid = ((y % GRID_STEP_Y) == 0);
-
-            if (y >= top_y && bar_h > 0U) {
-                if (is_peak_col) {
-                    g_col_buf[y] = (y <= top_y + 2U) ? COLOR_ORANGE : COLOR_WAVE_YEL;
-                } else {
-                    g_col_buf[y] = (y == top_y) ? COLOR_WHITE : COLOR_CYAN;
-                }
-            } else if ((is_vgrid && ((y & 3U) == 0)) || (is_hgrid && ((x & 3U) == 0))) {
-                g_col_buf[y] = COLOR_GRID;
-            } else {
-                g_col_buf[y] = COLOR_DARK_BG;
-            }
-        }
-
-        ST7735_SetWindow(x, WAVE_Y_TOP, x, WAVE_Y_BOT);
-        ST7735_PushPixels(g_col_buf, WAVE_HEIGHT);
-    }
-}
-
-void ScopeUI_DrawFFTBottomBar(const ScopeFFTResult_t *fft, const ScopeState_t *state)
-{
-    char text[32];
-
-    if (!fft) return;
-
+    char text[28];
+    snprintf(text, sizeof(text), "E1:%u E2:%u  E:%-6lu",
+             (unsigned)a, (unsigned)b, (unsigned long)edges);
 #ifdef LCD_MODEL_28_ST7789
-    if (fft->peak_freq_hz >= 1000.0f) {
-        snprintf(text, sizeof(text), "Pk:%5.2fkHz ", fft->peak_freq_hz / 1000.0f);
-    } else if (fft->peak_freq_hz >= 1.0f) {
-        snprintf(text, sizeof(text), "Pk:%6.0fHz ", fft->peak_freq_hz);
-    } else {
-        snprintf(text, sizeof(text), "Pk: DC/---  ");
-    }
-    ST7735_DrawStringScaled(4, BOT_BAR_Y + 3, text, COLOR_WAVE_YEL, COLOR_BAR_BG, 2U);
-
-    snprintf(text, sizeof(text), "A:%.2fV ", fft->peak_amp_v);
-    ST7735_DrawStringScaled(156, BOT_BAR_Y + 3, text, COLOR_WHITE, COLOR_BAR_BG, 2U);
-
-    ST7735_DrawString(258, BOT_BAR_Y + 7,
-                      state->fft_db_scale ? "MODE: dB " : "KNOB:Span",
-                      COLOR_BLACK, COLOR_CYAN);
-
-    ST7735_DrawString(2, BOT_BAR_Y + 25,
-                      "SW1:RUN/HOLD SW2:AUTO(Hold:dB) Knob:Span/dB/Hold:SCP ",
-                      COLOR_GRAY_TXT, COLOR_BAR_BG);
+    ST7735_DrawString(16, BOT_BAR_Y + 12, text, COLOR_WAVE_YEL, COLOR_BAR_BG);
 #else
-    if (fft->peak_freq_hz >= 1000.0f) {
-        snprintf(text, sizeof(text), "Pk:%5.2fkHz ", fft->peak_freq_hz / 1000.0f);
-    } else if (fft->peak_freq_hz >= 1.0f) {
-        snprintf(text, sizeof(text), "Pk:%6.0fHz ", fft->peak_freq_hz);
-    } else {
-        snprintf(text, sizeof(text), "Pk: DC/---  ");
-    }
-    ST7735_DrawString(2, BOT_BAR_Y + 4, text, COLOR_WAVE_YEL, COLOR_BAR_BG);
-
-    snprintf(text, sizeof(text), "A:%.2fV ", fft->peak_amp_v);
-    ST7735_DrawString(84, BOT_BAR_Y + 4, text, COLOR_WHITE, COLOR_BAR_BG);
-
-    ST7735_DrawString(144, BOT_BAR_Y + 4, state->fft_db_scale ? "dB" : "Sp", COLOR_BLACK, COLOR_CYAN);
+    ST7735_DrawString(4, BOT_BAR_Y + 4, text, COLOR_WAVE_YEL, COLOR_BAR_BG);
 #endif
 }
